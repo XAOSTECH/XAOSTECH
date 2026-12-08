@@ -1,16 +1,9 @@
 # XAOSTECH
 
-<!-- Project Shields/Badges -->
 <p align="center">
-  <a href="https://github.com/XAOSTECH/XAOSTECH">
-    <img alt="GitHub repo" src="https://img.shields.io/badge/GitHub-XAOSTECH%2F-XAOSTECH-181717?style=for-the-badge&logo=github">
-  </a>
-  <a href="https://github.com/XAOSTECH/XAOSTECH/releases">
-    <img alt="GitHub release" src="https://img.shields.io/github/v/release/XAOSTECH/XAOSTECH?style=for-the-badge&logo=semantic-release&color=blue">
-  </a>
-  <a href="https://github.com/XAOSTECH/XAOSTECH/blob/main/LICENSE">
-    <img alt="License" src="https://img.shields.io/github/license/XAOSTECH/XAOSTECH?style=for-the-badge&color=green">
-  </a>
+  <a href="https://github.com/XAOSTECH/XAOSTECH"><img alt="GitHub repo" src="https://img.shields.io/badge/GitHub-XAOSTECH%2FXAOSTECH-181717?style=for-the-badge&logo=github"></a>
+  <a href="https://github.com/XAOSTECH/XAOSTECH/releases"><img alt="GitHub release" src="https://img.shields.io/github/v/release/XAOSTECH/XAOSTECH?style=for-the-badge&logo=semantic-release&color=blue"></a>
+  <a href="https://github.com/XAOSTECH/XAOSTECH/blob/main/LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-unknown-green?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -38,7 +31,6 @@
   <img alt="Contributors" src="https://img.shields.io/github/contributors/XAOSTECH/XAOSTECH?style=flat-square&logo=github&color=green">
 </p>
 
-<!-- Optional: Stability/Maturity Badge -->
 <p align="center">
   <img alt="Stability" src="https://img.shields.io/badge/stability-stable-green?style=flat-square">
   <img alt="Maintenance" src="https://img.shields.io/maintenance/yes/2025?style=flat-square">
