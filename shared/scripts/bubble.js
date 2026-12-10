@@ -461,8 +461,7 @@
   // Sub-panel wiring (messages + progress) — scaffold
   function setupSubPanels(bubble, user) {
     if (!user) return;
-    const API = 'https://api.xaostech.io';
-    const EDU = 'https://edu.xaostech.io';
+    const BRIDGE = 'https://account.xaostech.io/api/bubble';
 
     const subMsg  = bubble.querySelector('#xb-sub-msg');
     const subProg = bubble.querySelector('#xb-sub-prog');
@@ -498,7 +497,8 @@
       const list = bubble.querySelector('#xb-msg-list');
       list.innerHTML = '<div class="xb-empty">Loading…</div>';
       try {
-        const r = await fetch(API + '/messages/inbox', { credentials: 'include' });
+        const r = await fetch(BRIDGE + '/messages/inbox', { credentials: 'include' });
+        if (!r.ok) throw new Error('inbox_unavailable');
         const data = await r.json();
         const conv = data.conversations || [];
         const cnt = bubble.querySelector('#xb-msg-count');
@@ -521,12 +521,13 @@
       body.innerHTML = '<div class="xb-empty">Loading…</div>';
       try {
         // Determine active course: from edu summary, or from current page if on edu
-        const sumR = await fetch(EDU + '/api/progress/_summary', { credentials: 'include' });
+        const sumR = await fetch(BRIDGE + '/progress/_summary', { credentials: 'include' });
         const summary = sumR.ok ? await sumR.json() : { activeCourseId: null };
         const courseId = summary.activeCourseId
           || (location.hostname === 'edu.xaostech.io' && (location.pathname.match(/\/courses\/([^/]+)/) || [])[1]);
         if (!courseId) { body.innerHTML = '<div class="xb-empty">No active course. Browse courses below.</div>'; return; }
-        const r = await fetch(EDU + '/api/progress/' + courseId, { credentials: 'include' });
+        const r = await fetch(BRIDGE + '/progress/' + courseId, { credentials: 'include' });
+        if (!r.ok) throw new Error('progress_unavailable');
         const p = await r.json();
         const pct = bubble.querySelector('#xb-prog-pct');
         if (pct) pct.textContent = (p.percent || 0) + '%';
