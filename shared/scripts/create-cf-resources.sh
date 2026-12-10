@@ -20,30 +20,30 @@ export WRANGLER_SEND_METRICS=false
 export CLOUDFLARE_METRICS_DISABLED=true
 
 if [ "$MODE" != "soft" ] && [ "$MODE" != "hard" ] && [ "$MODE" != "secrets" ]; then
-  echo "Usage: $0 [--soft|--hard|--secrets]"
-  echo "  --soft (default): Skip existing resources, create and upload secrets"
-  echo "  --hard: Recreate all resources, create and upload secrets"
-  echo "  --secrets: Only fetch IDs and upload secrets (no resource creation)"
-  exit 1
+    echo "Usage: $0 [--soft|--hard|--secrets]"
+    echo "  --soft (default): Skip existing resources, create and upload secrets"
+    echo "  --hard: Recreate all resources, create and upload secrets"
+    echo "  --secrets: Only fetch IDs and upload secrets (no resource creation)"
+    exit 1
 fi
 
 echo "🚀 Cloudflare Resources for xaostech.io v2 (MODE: $MODE)"
 echo "=========================================================="
 echo ""
 if [ "$MODE" = "hard" ]; then
-  echo "⚠️  WARNING: HARD MODE - Will recreate existing resources!"
-  echo "Do NOT use this once you have live data in these databases!"
+    echo "⚠️  WARNING: HARD MODE - Will recreate existing resources!"
+    echo "Do NOT use this once you have live data in these databases!"
 elif [ "$MODE" = "secrets" ]; then
-  echo "✓ SECRETS MODE - Fetching IDs and uploading secrets only"
+    echo "✓ SECRETS MODE - Fetching IDs and uploading secrets only"
 else
-  echo "✓ SOFT MODE - Skipping existing resources"
+    echo "✓ SOFT MODE - Skipping existing resources"
 fi
 echo ""
 
 # Check wrangler is available
-if ! command -v npx &> /dev/null; then
-  echo "❌ npm/npx not found. Please install Node.js"
-  exit 1
+if ! command -v npx &>/dev/null; then
+    echo "❌ npm/npx not found. Please install Node.js"
+    exit 1
 fi
 
 echo "Checking wrangler..."
@@ -52,63 +52,63 @@ echo ""
 
 # Only create resources if not in secrets-only mode
 if [ "$MODE" != "secrets" ]; then
-  echo "Creating KV Namespaces..."
-  echo "─────────────────────────"
+    echo "Creating KV Namespaces..."
+    echo "─────────────────────────"
 
-  KV_NAMESPACES=(
-    "sessions"
-    "messages"
-    "consent"
-    "translations"
-    "learned-words"
-    "cache"
-    "blog-media"
-    "exercises"
-    "progress"
-  )
+    KV_NAMESPACES=(
+        "sessions"
+        "messages"
+        "consent"
+        "translations"
+        "learned-words"
+        "cache"
+        "blog-media"
+        "exercises"
+        "progress"
+    )
 
-  for ns in "${KV_NAMESPACES[@]}"; do
-    if [ "$MODE" = "soft" ]; then
-      EXISTING=$(npx wrangler kv namespace list 2>/dev/null | jq -r ".[] | select(.title==\"$ns\") | .id" 2>/dev/null)
-      if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
-        echo "  ⊘ $ns (already exists)"
-        continue
-      fi
-    fi
-    
-    echo "  Creating KV: $ns (production)"
-    npx wrangler kv namespace create "$ns" 2>/dev/null || true
-    echo "  Creating KV: $ns (preview)"
-    npx wrangler kv namespace create "$ns" --preview 2>/dev/null || true
-  done
+    for ns in "${KV_NAMESPACES[@]}"; do
+        if [ "$MODE" = "soft" ]; then
+            EXISTING=$(npx wrangler kv namespace list 2>/dev/null | jq -r ".[] | select(.title==\"$ns\") | .id" 2>/dev/null)
+            if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+                echo "  ⊘ $ns (already exists)"
+                continue
+            fi
+        fi
 
-  echo ""
-  echo "Creating D1 Databases..."
-  echo "────────────────────────"
+        echo "  Creating KV: $ns (production)"
+        npx wrangler kv namespace create "$ns" 2>/dev/null || true
+        echo "  Creating KV: $ns (preview)"
+        npx wrangler kv namespace create "$ns" --preview 2>/dev/null || true
+    done
 
-  D1_DBS=(
-    "account-db"
-    "api-db"
-    "blog-db"
-    "data-db"
-    "payments-db"
-    "edu-db"
-  )
+    echo ""
+    echo "Creating D1 Databases..."
+    echo "────────────────────────"
 
-  for db in "${D1_DBS[@]}"; do
-    if [ "$MODE" = "soft" ]; then
-      EXISTING=$(npx wrangler d1 list --json 2>/dev/null | jq -r ".[] | select(.name==\"$db\") | .uuid" 2>/dev/null)
-      if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
-        echo "  ⊘ $db (already exists)"
-        continue
-      fi
-    fi
-    
-    echo "  Creating D1: $db"
-    npx wrangler d1 create "$db" 2>/dev/null || true
-  done
-  
-  echo ""
+    D1_DBS=(
+        "account-db"
+        "api-db"
+        "blog-db"
+        "data-db"
+        "payments-db"
+        "edu-db"
+    )
+
+    for db in "${D1_DBS[@]}"; do
+        if [ "$MODE" = "soft" ]; then
+            EXISTING=$(npx wrangler d1 list --json 2>/dev/null | jq -r ".[] | select(.name==\"$db\") | .uuid" 2>/dev/null)
+            if [ -n "$EXISTING" ] && [ "$EXISTING" != "null" ]; then
+                echo "  ⊘ $db (already exists)"
+                continue
+            fi
+        fi
+
+        echo "  Creating D1: $db"
+        npx wrangler d1 create "$db" 2>/dev/null || true
+    done
+
+    echo ""
 fi
 
 echo "Fetching KV namespace IDs..."
@@ -118,25 +118,25 @@ echo "────────────────────────�
 declare -A KV_IDS
 
 KV_NAMESPACES=(
-  "sessions"
-  "messages"
-  "consent"
-  "translations"
-  "learned-words"
-  "cache"
-  "blog-media"
-  "exercises"
-  "progress"
+    "sessions"
+    "messages"
+    "consent"
+    "translations"
+    "learned-words"
+    "cache"
+    "blog-media"
+    "exercises"
+    "progress"
 )
 
 for ns in "${KV_NAMESPACES[@]}"; do
-  ID=$(npx wrangler kv namespace list 2>/dev/null | jq -r ".[] | select(.title==\"$ns\") | .id" 2>/dev/null)
-  if [ -n "$ID" ] && [ "$ID" != "null" ]; then
-    KV_IDS["$ns"]="$ID"
-    echo "  ✓ $ns: $ID"
-  else
-    echo "  ✗ $ns: NOT FOUND (may not exist yet)"
-  fi
+    ID=$(npx wrangler kv namespace list 2>/dev/null | jq -r ".[] | select(.title==\"$ns\") | .id" 2>/dev/null)
+    if [ -n "$ID" ] && [ "$ID" != "null" ]; then
+        KV_IDS["$ns"]="$ID"
+        echo "  ✓ $ns: $ID"
+    else
+        echo "  ✗ $ns: NOT FOUND (may not exist yet)"
+    fi
 done
 
 echo ""
@@ -146,22 +146,22 @@ echo "────────────────────────�
 declare -A D1_IDS
 
 D1_DBS=(
-  "account-db"
-  "api-db"
-  "blog-db"
-  "data-db"
-  "payments-db"
-  "edu-db"
+    "account-db"
+    "api-db"
+    "blog-db"
+    "data-db"
+    "payments-db"
+    "edu-db"
 )
 
 for db in "${D1_DBS[@]}"; do
-  ID=$(npx wrangler d1 list --json 2>/dev/null | jq -r ".[] | select(.name==\"$db\") | .uuid" 2>/dev/null)
-  if [ -n "$ID" ] && [ "$ID" != "null" ]; then
-    D1_IDS["$db"]="$ID"
-    echo "  ✓ $db: $ID"
-  else
-    echo "  ✗ $db: NOT FOUND (may not exist yet)"
-  fi
+    ID=$(npx wrangler d1 list --json 2>/dev/null | jq -r ".[] | select(.name==\"$db\") | .uuid" 2>/dev/null)
+    if [ -n "$ID" ] && [ "$ID" != "null" ]; then
+        D1_IDS["$db"]="$ID"
+        echo "  ✓ $db: $ID"
+    else
+        echo "  ✗ $db: NOT FOUND (may not exist yet)"
+    fi
 done
 
 echo ""
@@ -178,19 +178,19 @@ echo "─────────────────"
 [ -n "${KV_IDS[consent]}" ] && echo "  KV_CONSENT_ID = ${KV_IDS[consent]}"
 [ -n "${KV_IDS[translations]}" ] && echo "  KV_TRANSLATIONS_ID = ${KV_IDS[translations]}"
 [ -n "${KV_IDS[cache]}" ] && echo "  KV_CACHE_ID = ${KV_IDS[cache]}"
-[ -n "${KV_IDS[blog-media]}" ] && echo "  KV_BLOG_MEDIA_ID = ${KV_IDS[blog-media]}"
+[ -n "${KV_IDS[blog - media]}" ] && echo "  KV_BLOG_MEDIA_ID = ${KV_IDS[blog - media]}"
 [ -n "${KV_IDS[exercises]}" ] && echo "  KV_EXERCISES_ID = ${KV_IDS[exercises]}"
 [ -n "${KV_IDS[progress]}" ] && echo "  KV_PROGRESS_ID = ${KV_IDS[progress]}"
 
 echo ""
 echo "D1 Database IDs:"
 echo "────────────────"
-[ -n "${D1_IDS[account-db]}" ] && echo "  D1_ACCOUNT_DB_ID = ${D1_IDS[account-db]}"
-[ -n "${D1_IDS[api-db]}" ] && echo "  D1_API_DB_ID = ${D1_IDS[api-db]}"
-[ -n "${D1_IDS[blog-db]}" ] && echo "  D1_BLOG_DB_ID = ${D1_IDS[blog-db]}"
-[ -n "${D1_IDS[data-db]}" ] && echo "  D1_DATA_DB_ID = ${D1_IDS[data-db]}"
-[ -n "${D1_IDS[payments-db]}" ] && echo "  D1_PAYMENTS_DB_ID = ${D1_IDS[payments-db]}"
-[ -n "${D1_IDS[edu-db]}" ] && echo "  D1_EDU_DB_ID = ${D1_IDS[edu-db]}"
+[ -n "${D1_IDS[account - db]}" ] && echo "  D1_ACCOUNT_DB_ID = ${D1_IDS[account - db]}"
+[ -n "${D1_IDS[api - db]}" ] && echo "  D1_API_DB_ID = ${D1_IDS[api - db]}"
+[ -n "${D1_IDS[blog - db]}" ] && echo "  D1_BLOG_DB_ID = ${D1_IDS[blog - db]}"
+[ -n "${D1_IDS[data - db]}" ] && echo "  D1_DATA_DB_ID = ${D1_IDS[data - db]}"
+[ -n "${D1_IDS[payments - db]}" ] && echo "  D1_PAYMENTS_DB_ID = ${D1_IDS[payments - db]}"
+[ -n "${D1_IDS[edu - db]}" ] && echo "  D1_EDU_DB_ID = ${D1_IDS[edu - db]}"
 
 echo ""
 echo "Build script to inject IDs into wrangler.toml:"
@@ -203,13 +203,13 @@ echo "# Inject environment variables into wrangler.toml"
 echo ""
 
 for ns in "${!KV_IDS[@]}"; do
-  upper_ns=$(echo "$ns" | tr '[:lower:]' '[:upper:]' | tr '-' '_')
-  echo "sed -i 's|id = \"\${KV_${upper_ns}_ID}\"|id = \"${KV_IDS[$ns]}\"|g' */wrangler.toml"
+    upper_ns=$(echo "$ns" | tr '[:lower:]' '[:upper:]' | tr '-' '_')
+    echo "sed -i 's|id = \"\${KV_${upper_ns}_ID}\"|id = \"${KV_IDS[$ns]}\"|g' */wrangler.toml"
 done
 
 for db in "${!D1_IDS[@]}"; do
-  upper_db=$(echo "$db" | tr '[:lower:]' '[:upper:]' | tr '-' '_')
-  echo "sed -i 's|database_id = \"\${D1_${upper_db}_ID}\"|database_id = \"${D1_IDS[$db]}\"|g' */wrangler.toml"
+    upper_db=$(echo "$db" | tr '[:lower:]' '[:upper:]' | tr '-' '_')
+    echo "sed -i 's|database_id = \"\${D1_${upper_db}_ID}\"|database_id = \"${D1_IDS[$db]}\"|g' */wrangler.toml"
 done
 
 echo ""
@@ -223,8 +223,8 @@ echo ""
 echo "  [[env.production.d1_databases]]"
 echo "  binding = \"DB\""
 echo "  database_name = \"account-db\""
-echo "  database_id = \"${D1_IDS[account-db]}\""
+echo "  database_id = \"${D1_IDS[account - db]}\""
 echo ""
 if [ "$MODE" != "secrets" ]; then
-  echo "⚠️  DO NOT RE-RUN THIS SCRIPT once deployed with live data"
+    echo "⚠️  DO NOT RE-RUN THIS SCRIPT once deployed with live data"
 fi
