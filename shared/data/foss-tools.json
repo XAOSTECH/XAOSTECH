@@ -1,0 +1,18 @@
+[
+  {
+    "slug": "dev-control",
+    "repo": "XAOSTECH/dev-control",
+    "name": "dev-control",
+    "description": "Workflow and operations control tooling for XAOSTECH development and deployment orchestration.",
+    "homepage": "https://github.com/XAOSTECH/dev-control",
+    "tags": ["DevOps", "Automation", "CI/CD", "Tooling"]
+  },
+  {
+    "slug": "xaostech-platform",
+    "repo": "XAOSTECH/XAOSTECH",
+    "name": "XAOSTECH Platform",
+    "description": "Multi-service cloud platform powering the XAOSTECH product ecosystem.",
+    "homepage": "https://github.com/XAOSTECH/XAOSTECH",
+    "tags": ["Cloudflare", "Workers", "Astro", "TypeScript"]
+  }
+]
