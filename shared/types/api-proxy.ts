@@ -11,7 +11,7 @@ import { env } from 'cloudflare:workers';
 
 export const createProxyHandler = (): APIRoute => {
   return async (context) => {
-    const { request, locals } = context;
+    const { request } = context;
     const url = new URL(request.url);
 
     // Extract the path after /api/
