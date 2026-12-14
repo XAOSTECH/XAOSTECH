@@ -5,8 +5,7 @@
 
 import type { APIRoute } from 'astro';
 import type { ProxyEnv } from './env';
-// Astro v6 removed Astro.locals.runtime.env. Bindings/secrets must be
-// imported from the workerd virtual module.
+// Astro v6 removed Astro.locals.runtime.env. Bindings/secrets must be imported from the workerd virtual module.
 import { env } from 'cloudflare:workers';
 
 export const createProxyHandler = (): APIRoute => {
