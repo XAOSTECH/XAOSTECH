@@ -3,8 +3,7 @@
 # Add Astro-compatible API proxy path for Astro workers
 set -e
 
-# Disable Astro telemetry for every CF Pages build (no persistent home dir,
-# so `astro telemetry disable` would not stick between builds).
+# Disable Astro telemetry for every CF Pages build (no persistent home dir, so `astro telemetry disable` would not stick between builds).
 export ASTRO_TELEMETRY_DISABLED=1
 
 echo "Injecting environment variables..."
