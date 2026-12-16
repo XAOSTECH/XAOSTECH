@@ -3,8 +3,7 @@
 # Add Astro-compatible API proxy path for Astro workers
 set -e
 
-# Disable Astro telemetry for every CF Pages build (no persistent home dir,
-# so `astro telemetry disable` would not stick between builds).
+# Disable Astro telemetry for every CF Pages build (no persistent home dir, so `astro telemetry disable` would not stick between builds).
 export ASTRO_TELEMETRY_DISABLED=1
 
 echo "Injecting environment variables..."
@@ -19,6 +18,7 @@ sed -i "s/\${D1_ACCOUNT_DB_ID}/${D1_ACCOUNT_DB_ID}/g" "wrangler.toml"
 sed -i "s/\${D1_API_DB_ID}/${D1_API_DB_ID}/g" "wrangler.toml"
 sed -i "s/\${D1_BLOG_DB_ID}/${D1_BLOG_DB_ID}/g" "wrangler.toml"
 sed -i "s/\${D1_DATA_DB_ID}/${D1_DATA_DB_ID}/g" "wrangler.toml"
+sed -i "s/\${D1_PAYMENTS_DB_ID}/${D1_PAYMENTS_DB_ID}/g" "wrangler.toml"
 sed -i "s/\${KV_EXERCISES_ID}/${KV_EXERCISES_ID}/g" "wrangler.toml"
 sed -i "s/\${KV_PROGRESS_ID}/${KV_PROGRESS_ID}/g" "wrangler.toml"
 sed -i "s/\${D1_LEARNING_DB_ID}/${D1_LEARNING_DB_ID}/g" "wrangler.toml"
