@@ -24,11 +24,11 @@
 
 export const CSP = [
   "default-src 'self' https:",
-  "script-src 'self' https: 'unsafe-inline'",
+  "script-src 'self' https: 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' https: 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: https:",
   "font-src 'self' data: https://fonts.gstatic.com https://fonts.googleapis.com",
-  "connect-src 'self' https: wss:",
+  "connect-src 'self' https://*.xaostech.io wss://*.xaostech.io",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",
