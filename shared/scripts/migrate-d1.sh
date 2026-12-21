@@ -113,7 +113,7 @@ while [[ $# -gt 0 ]]; do
             LAST_DATABASE="$2"
             shift 2
             ;;
-        --dir|--migration-dir)
+        --dir | --migration-dir)
             require_argument "$@"
             [[ -n "$LAST_DATABASE" ]] || die "$1 requires a preceding --database"
             resolved_dir=$(resolve_directory "$2") || die "Migration directory not found: $2"
@@ -132,7 +132,7 @@ while [[ $# -gt 0 ]]; do
             DRY_RUN=true
             shift
             ;;
-        --force|-y)
+        --force | -y)
             FORCE=true
             shift
             ;;
@@ -149,7 +149,7 @@ while [[ $# -gt 0 ]]; do
             DEVICE_LOGIN=true
             shift
             ;;
-        -h|--help)
+        -h | --help)
             usage
             exit 0
             ;;
@@ -296,11 +296,11 @@ if [[ ${#DATABASES[@]} -eq 0 && "$LIST_ONLY" != true && -t 0 && -t 1 ]]; then
         if [[ "$selection_item" == "all" ]]; then
             DATABASES=("${AVAILABLE_DATABASES[@]}")
             break
-        elif [[ "$selection_item" =~ ^[0-9]+$ ]] &&
-             (( selection_item >= 1 && selection_item <= ${#AVAILABLE_DATABASES[@]} )); then
+        elif [[ "$selection_item" =~ ^[0-9]+$ ]] \
+            && ((selection_item >= 1 && selection_item <= ${#AVAILABLE_DATABASES[@]})); then
             DATABASES+=("${AVAILABLE_DATABASES[$((selection_item - 1))]}")
-        elif [[ -n "${REMOTE_DATABASE_IDS[$selection_item]:-}" &&
-                -d "${MIGRATION_DIR_OVERRIDES[$selection_item]:-${MIGRATION_DIRS[$selection_item]:-}}" ]]; then
+        elif [[ -n "${REMOTE_DATABASE_IDS[$selection_item]:-}"
+            && -d "${MIGRATION_DIR_OVERRIDES[$selection_item]:-${MIGRATION_DIRS[$selection_item]:-}}" ]]; then
             DATABASES+=("$selection_item")
         else
             die "Unknown database selection: $selection_item"
