@@ -2,8 +2,7 @@
 //
 // CSP design (April 2026 reset):
 //
-// We tried Astro's `security.csp` integration (auto-hashed inline scripts/
-// styles). It is **fundamentally incompatible** with this codebase:
+// We tried Astro's `security.csp` integration (auto-hashed inline scripts/ styles). It is **fundamentally incompatible** with this codebase:
 //
 //   1. Inline `style="..."` attributes (used heavily across pages) cannot be
 //      hashed — only `<style>` blocks can. Once any hash is added to style-src,
@@ -15,12 +14,9 @@
 //      (Astro's static-site emission path), so it has to come from a header.
 //
 // Decision: emit CSP from middleware (single source of truth, header-only).
-// Accept `'unsafe-inline'` for script-src and style-src. Tighten later
-// per-page with nonces if/when inline-style attributes are refactored to
-// classes and innerHTML is replaced with safe DOM APIs.
+// Accept `'unsafe-inline'` for script-src and style-src. Tighten later per-page with nonces if/when inline-style attributes are refactored to classes and innerHTML is replaced with safe DOM APIs.
 //
-// `ambient-light-sensor` was dropped from Permissions-Policy: deprecated by
-// all browsers, emitting it produces a console warning.
+// `ambient-light-sensor` was dropped from Permissions-Policy: deprecated by all browsers, emitting it produces a console warning.
 
 export const CSP = [
   "default-src 'self' https:",

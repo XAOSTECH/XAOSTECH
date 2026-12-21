@@ -48,8 +48,7 @@ function removeUntilStable(input: string, remover: (s: string) => string): strin
 export function sanitiseHtml(input: string): string {
     if (!input) return '';
 
-    // Use only character-level filtering to remove all angle brackets,
-    // preventing any HTML tags or malformed tag fragments from surviving.
+    // Use only character-level filtering to remove all angle brackets, preventing any HTML tags or malformed tag fragments from surviving.
     return removeUntilStable(input, (s) => {
         return [...s].filter(c => c !== '<' && c !== '>').join('');
     });

@@ -68,10 +68,7 @@ Options:
   -h, --help             Show this help
 
 Examples:
-  shared/scripts/migrate-d1.sh --database account-db
-  shared/scripts/migrate-d1.sh --database account-db --database blog-db --dry-run
-  shared/scripts/migrate-d1.sh --database account-db --dir data.xaostech.io/migrations/account
-  shared/scripts/migrate-d1.sh --all --force
+shared/scripts/migrate-d1.sh --database account-db shared/scripts/migrate-d1.sh --database account-db --database blog-db --dry-run shared/scripts/migrate-d1.sh --database account-db --dir data.xaostech.io/migrations/account shared/scripts/migrate-d1.sh --all --force
   shared/scripts/migrate-d1.sh --login --device
 EOF
 }
