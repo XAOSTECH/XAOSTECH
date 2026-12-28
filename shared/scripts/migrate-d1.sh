@@ -64,7 +64,7 @@ Options:
   --force, -y            Apply migrations without confirmation
   --account-id ID        Select a Cloudflare account ID
   --login                Log in with Wrangler before migration operations
-  --device               Use device authorization with --login
+  --device               Use device authorisation with --login
   -h, --help             Show this help
 
 Examples:
