@@ -1,0 +1,3286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Git Tree Visualisation</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background: linear-gradient(160deg, #0f0c29 0%, #302b63 50%, #24243e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #e0e0e0;
+        }
+
+        .container {
+            background: rgba(15, 15, 35, 0.85);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 40px rgba(100, 60, 200, 0.15);
+            padding: 30px;
+            max-width: 95vw;
+            width: 100%;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(100, 100, 200, 0.15);
+        }
+
+        h1 {
+            color: #c0a0ff;
+            margin-bottom: 8px;
+            font-size: 28px;
+            text-shadow: 0 0 20px rgba(160, 100, 255, 0.4);
+        }
+
+        .info {
+            color: #8888aa;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .canvas-viewport {
+            position: relative;
+            width: 100%;
+            overflow: auto;
+            border: 1px solid rgba(100, 100, 200, 0.2);
+            border-radius: 8px;
+            background: #0a0a1a;
+            max-height: 85vh;
+        }
+
+        #treeCanvas {
+            display: block;
+            cursor: crosshair;
+        }
+
+        #tooltip {
+            position: fixed;
+            background: rgba(20, 10, 40, 0.96);
+            colour: white;
+            padding: 14px 18px;
+            border-radius: 10px;
+            font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', monospace;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.6), 0 0 12px rgba(120, 80, 200, 0.3);
+            max-width: 420px;
+            z-index: 1000;
+            border: 1px solid rgba(140, 100, 240, 0.3);
+        }
+
+        #tooltip.visible { opacity: 1; }
+
+        .tooltip-sha {
+            color: #60a5fa;
+            font-weight: bold;
+            margin-bottom: 6px;
+            font-size: 13px;
+        }
+        .tooltip-msg {
+            color: #e2e8f0;
+            margin-bottom: 6px;
+            line-height: 1.4;
+            word-break: break-word;
+        }
+        .tooltip-author {
+            color: #a78bfa;
+            font-size: 11px;
+            margin-bottom: 4px;
+        }
+        .tooltip-date {
+            color: #64748b;
+            font-size: 10px;
+        }
+        .tooltip-refs {
+            color: #34d399;
+            font-size: 11px;
+            margin-top: 4px;
+            font-weight: bold;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        button {
+            padding: 8px 16px;
+            background: rgba(80, 50, 160, 0.6);
+            color: #c0b0e8;
+            border: 1px solid rgba(120, 80, 220, 0.4);
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+        button:hover {
+            background: rgba(100, 60, 200, 0.8);
+            colour: white;
+            box-shadow: 0 0 12px rgba(120, 80, 220, 0.4);
+        }
+
+        .stats {
+            margin-left: auto;
+            font-size: 12px;
+            color: #6b6b8a;
+        }
+
+        .wind-slider-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #c0b0e8;
+        }
+        .wind-slider-label input[type="range"] {
+            width: 100px;
+            accent-color: #7c3aed;
+        }
+        #windVal {
+            min-width: 3.5em;
+            text-align: right;
+            font-size: 11px;
+            color: #8888aa;
+        }
+
+        .legend {
+            display: flex;
+            gap: 16px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: #8888aa;
+        }
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌳 Git Tree Visualisation</h1>
+        <p class="info">Hover over leaves to see commit details · Click to highlight ancestry · Ctrl+click to open commit page · Scroll to explore</p>
+
+        <div class="canvas-viewport" id="viewport">
+            <canvas id="treeCanvas" width="3160" height="6140"></canvas>
+        </div>
+
+        <div class="controls">
+            <button onclick="toggleAnimation()">⏯ Animation</button>
+            <button onclick="toggleWind()">🌬 Wind</button>
+            <label class="wind-slider-label" title="Wind intensity">🍃 <input type="range" id="windSlider" min="0" max="500" value="100" oninput="updateWindIntensity(this.value)"><span id="windVal">100%</span></label>
+            <button onclick="resetView()">↺ Reset</button>
+            <span class="stats" id="stats"></span>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><span class="legend-dot" style="background:#4ade80"></span> Commit</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#c084fc"></span> Merge</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#fb923c"></span> Fork point</div>
+            <div class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span> Tagged</div>
+        </div>
+    </div>
+
+    <div id="tooltip">
+        <div class="tooltip-sha"></div>
+        <div class="tooltip-msg"></div>
+        <div class="tooltip-author"></div>
+        <div class="tooltip-date"></div>
+        <div class="tooltip-refs"></div>
+    </div>
+
+    <script>
+        // Embedded git data
+        const gitData =
+{
+  "metadata": {
+    "repository": "XAOSTECH",
+    "current_branch": "main",
+    "repo_url": "https://github.com/XAOSTECH/XAOSTECH",
+    "generated": "2026-12-28T05:21:05Z",
+    "max_commits": 500
+  },
+  "commits": [
+    {
+      "sha": "01fd1af10d3fe12b09934d9273d6048cd9e27f3d",
+      "short": "01fd1af",
+      "parents": "d4b9d8bcdfe0dcc3e90c84161fd7638e4d4a5a43",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-28T05:19:04Z",
+      "timestamp": 1798435144,
+      "subject": "chore: convert American spellings to British English",
+      "refs": "HEAD -> main, origin/main",
+      "position": {
+        "x": 600,
+        "y": 60,
+        "lane": 0,
+        "radius": 6,
+        "depth": 0,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "b11257fc03618102667db8714e558bc3a9c880d7",
+      "short": "b11257f",
+      "parents": "a3884265288667f1f8313cb41f03fdc108da63dc",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-28T05:19:04Z",
+      "timestamp": 1798435144,
+      "subject": "chore: convert American spellings to British English",
+      "refs": "origin/anglicise/20261228-051904",
+      "position": {
+        "x": 720,
+        "y": 100,
+        "lane": 1,
+        "radius": 6,
+        "depth": 1,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3bbee45a9bf2e57850675a4f7a7f84b51164c588",
+      "short": "3bbee45",
+      "parents": "a3884265288667f1f8313cb41f03fdc108da63dc",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-28T05:18:02Z",
+      "timestamp": 1798435082,
+      "subject": "chore: humanise hard-wrapped comments and prose",
+      "refs": "origin/humanise/20261228-051802",
+      "position": {
+        "x": 480,
+        "y": 180,
+        "lane": -1,
+        "radius": 6,
+        "depth": 2,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "d4b9d8bcdfe0dcc3e90c84161fd7638e4d4a5a43",
+      "short": "d4b9d8b",
+      "parents": "a3884265288667f1f8313cb41f03fdc108da63dc",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-28T05:18:02Z",
+      "timestamp": 1798435082,
+      "subject": "chore: humanise hard-wrapped comments and prose",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 260,
+        "lane": 0,
+        "radius": 6,
+        "depth": 3,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "aec645712d2efa4dab508c9d3224342d71e22503",
+      "short": "aec6457",
+      "parents": "e2540db53eb05c08469387ca8f115eb8f8cc97c4",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:39:29Z",
+      "timestamp": 1797827969,
+      "subject": "chore: convert American spellings to British English",
+      "refs": "origin/anglicise/20261221-043929",
+      "position": {
+        "x": 840,
+        "y": 300,
+        "lane": 2,
+        "radius": 6,
+        "depth": 4,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "85c6298639a91e90a89046ec62791a066295c33c",
+      "short": "85c6298",
+      "parents": "e2540db53eb05c08469387ca8f115eb8f8cc97c4",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:38:17Z",
+      "timestamp": 1797827897,
+      "subject": "chore: humanise hard-wrapped comments and prose",
+      "refs": "origin/humanise/20261221-043817",
+      "position": {
+        "x": 360,
+        "y": 380,
+        "lane": -2,
+        "radius": 6,
+        "depth": 5,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a3884265288667f1f8313cb41f03fdc108da63dc",
+      "short": "a388426",
+      "parents": "e2540db53eb05c08469387ca8f115eb8f8cc97c4",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:38:17Z",
+      "timestamp": 1797827897,
+      "subject": "chore: humanise hard-wrapped comments and prose",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 460,
+        "lane": 0,
+        "radius": 9,
+        "depth": 6,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "e2540db53eb05c08469387ca8f115eb8f8cc97c4",
+      "short": "e2540db",
+      "parents": "a428bb0d9f18e9bf780410157602b86cad6573c1",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:35:44Z",
+      "timestamp": 1797827744,
+      "subject": "fix(lint): apply ShellCheck and shfmt remediation",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 500,
+        "lane": 0,
+        "radius": 9,
+        "depth": 7,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "8bcdcf852326daf6b303336526166cb06cfac5fb",
+      "short": "8bcdcf8",
+      "parents": "3e33eb3ccb4db8cec8b0a0536ad4d1972561d4a1",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:35:44Z",
+      "timestamp": 1797827744,
+      "subject": "fix(lint): apply ShellCheck and shfmt remediation",
+      "refs": "origin/fix/auto-remediate-20261221-043543",
+      "position": {
+        "x": 960,
+        "y": 540,
+        "lane": 3,
+        "radius": 6,
+        "depth": 8,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6ce0f4d7dbe8ba5f9b3b06dfca1f8a171c535e94",
+      "short": "6ce0f4d",
+      "parents": "3e33eb3ccb4db8cec8b0a0536ad4d1972561d4a1",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:33:32Z",
+      "timestamp": 1797827612,
+      "subject": "chore(workflows): update source-resolved action dependencies",
+      "refs": "origin/chore/update-actions-20261221-043332",
+      "position": {
+        "x": 240,
+        "y": 620,
+        "lane": -3,
+        "radius": 6,
+        "depth": 9,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a428bb0d9f18e9bf780410157602b86cad6573c1",
+      "short": "a428bb0",
+      "parents": "3e33eb3ccb4db8cec8b0a0536ad4d1972561d4a1",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-21T04:33:32Z",
+      "timestamp": 1797827612,
+      "subject": "chore(workflows): update source-resolved action dependencies",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 700,
+        "lane": 0,
+        "radius": 6,
+        "depth": 10,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "9f1a592470440f23626db2a27872803c1092c9b8",
+      "short": "9f1a592",
+      "parents": "03e53b1b5893d1d5212acca9ec5869b7d531e680",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-16T15:59:00Z",
+      "timestamp": 1797436740,
+      "subject": "fix(lint): apply ShellCheck and shfmt remediation",
+      "refs": "origin/fix/auto-remediate-20261216-155859",
+      "position": {
+        "x": 1080,
+        "y": 740,
+        "lane": 4,
+        "radius": 6,
+        "depth": 11,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "03e53b1b5893d1d5212acca9ec5869b7d531e680",
+      "short": "03e53b1",
+      "parents": "47af48168de032434d2085bab8c9a9201d27ea7e",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T15:56:45Z",
+      "timestamp": 1797436605,
+      "subject": "feat(migrate-d1): add automated D1 migration runner",
+      "refs": "",
+      "position": {
+        "x": 120,
+        "y": 820,
+        "lane": -4,
+        "radius": 6,
+        "depth": 12,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3e33eb3ccb4db8cec8b0a0536ad4d1972561d4a1",
+      "short": "3e33eb3",
+      "parents": "07bb04fe1064a72f78f8c78e16ebea6f50a5fd1c",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T15:56:45Z",
+      "timestamp": 1797436605,
+      "subject": "feat(migrate-d1): add automated D1 migration runner",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 900,
+        "lane": 0,
+        "radius": 9,
+        "depth": 13,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "47af48168de032434d2085bab8c9a9201d27ea7e",
+      "short": "47af481",
+      "parents": "aa341a75adae44845ba3f0d0ca6b613d18f18016",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T12:43:08Z",
+      "timestamp": 1797424988,
+      "subject": "fix(security): allow XAOSTECH API connections",
+      "refs": "",
+      "position": {
+        "x": 1200,
+        "y": 940,
+        "lane": 5,
+        "radius": 6,
+        "depth": 14,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "07bb04fe1064a72f78f8c78e16ebea6f50a5fd1c",
+      "short": "07bb04f",
+      "parents": "7c4d818e85fccc34ba8f97d2dbd0fa33542580cc",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T12:43:08Z",
+      "timestamp": 1797424988,
+      "subject": "fix(security): allow XAOSTECH API connections",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 1020,
+        "lane": 0,
+        "radius": 6,
+        "depth": 15,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "b6482817314f4adc26da0423602ba0bcd8e51642",
+      "short": "b648281",
+      "parents": "4b39ba1f1a5052fdac1a99bf4f7a67909c235212",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T09:31:25Z",
+      "timestamp": 1797413485,
+      "subject": "chore: pin submodules",
+      "refs": "tag: backup/main-pre-sign-20261216T093203Z",
+      "position": {
+        "x": 0,
+        "y": 1060,
+        "lane": -5,
+        "radius": 6,
+        "depth": 16,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "aa341a75adae44845ba3f0d0ca6b613d18f18016",
+      "short": "aa341a7",
+      "parents": "e21761da267d3289a6c3bb9a81a9ba2b3cea34f7",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T09:31:25Z",
+      "timestamp": 1797413485,
+      "subject": "chore: pin submodules",
+      "refs": "",
+      "position": {
+        "x": 1320,
+        "y": 1140,
+        "lane": 6,
+        "radius": 6,
+        "depth": 17,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "7c4d818e85fccc34ba8f97d2dbd0fa33542580cc",
+      "short": "7c4d818",
+      "parents": "e21761da267d3289a6c3bb9a81a9ba2b3cea34f7",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T09:31:25Z",
+      "timestamp": 1797413485,
+      "subject": "chore: pin submodules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 1220,
+        "lane": 0,
+        "radius": 6,
+        "depth": 18,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "4b39ba1f1a5052fdac1a99bf4f7a67909c235212",
+      "short": "4b39ba1",
+      "parents": "cbd29f8ebaafdc7afeeceeb94476e3a6dc759b27",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T09:31:10Z",
+      "timestamp": 1797413470,
+      "subject": "fix(injectEnv): replace payments D1 binding",
+      "refs": "",
+      "position": {
+        "x": -120,
+        "y": 1260,
+        "lane": -6,
+        "radius": 6,
+        "depth": 19,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "e21761da267d3289a6c3bb9a81a9ba2b3cea34f7",
+      "short": "e21761d",
+      "parents": "a17861231ac3dee3583481b5b393b6111dc99f55",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-16T09:31:10Z",
+      "timestamp": 1797413470,
+      "subject": "fix(injectEnv): replace payments D1 binding",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 1340,
+        "lane": 0,
+        "radius": 9,
+        "depth": 20,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "972243728070da10e1649c07f6a9f8802fe13adf",
+      "short": "9722437",
+      "parents": "757c5db319b8672f98e03e5e124a6d45caa9b79f",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-15T22:22:57Z",
+      "timestamp": 1797373377,
+      "subject": "chore: humanise hard-wrapped comments and prose chore: humanise hard-wrapped comments and prose",
+      "refs": "origin/humanise/20261215-222257",
+      "position": {
+        "x": 1440,
+        "y": 1380,
+        "lane": 7,
+        "radius": 6,
+        "depth": 21,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "fea9d0faf2fd4de48f2353fdd0536c1e91071416",
+      "short": "fea9d0f",
+      "parents": "38cff37519be741ac7da2a2650f091da6c09f476",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-14T13:03:06Z",
+      "timestamp": 1797253386,
+      "subject": "chore: humanise hard-wrapped comments and prose chore: humanise hard-wrapped comments and prose",
+      "refs": "origin/humanise/20261214-130306",
+      "position": {
+        "x": -240,
+        "y": 1460,
+        "lane": -7,
+        "radius": 6,
+        "depth": 22,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "757c5db319b8672f98e03e5e124a6d45caa9b79f",
+      "short": "757c5db",
+      "parents": "38cff37519be741ac7da2a2650f091da6c09f476",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-14T13:03:06Z",
+      "timestamp": 1797253386,
+      "subject": "chore: humanise hard-wrapped comments and prose chore: humanise hard-wrapped comments and prose",
+      "refs": "",
+      "position": {
+        "x": 1560,
+        "y": 1540,
+        "lane": 8,
+        "radius": 6,
+        "depth": 23,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "38cff37519be741ac7da2a2650f091da6c09f476",
+      "short": "38cff37",
+      "parents": "1596ddb2e123949eb7edea82f31ee0d5b8e6daf4",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-14T13:33:22+01:00",
+      "timestamp": 1797251602,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": -360,
+        "y": 1620,
+        "lane": -8,
+        "radius": 9,
+        "depth": 24,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "cbd29f8ebaafdc7afeeceeb94476e3a6dc759b27",
+      "short": "cbd29f8",
+      "parents": "1596ddb2e123949eb7edea82f31ee0d5b8e6daf4",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-14T13:33:22+01:00",
+      "timestamp": 1797251602,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": 1680,
+        "y": 1700,
+        "lane": 9,
+        "radius": 6,
+        "depth": 25,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a17861231ac3dee3583481b5b393b6111dc99f55",
+      "short": "a178612",
+      "parents": "d4956e001ba10a7047988efc7aadad2599a725cf",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-14T13:33:22+01:00",
+      "timestamp": 1797251602,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 1780,
+        "lane": 0,
+        "radius": 6,
+        "depth": 26,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8462c17f21d7001066a49d1d1feaa6b45aacaeff",
+      "short": "8462c17",
+      "parents": "3fc1f599f2db4348c2d28c98e615e6aa25662361",
+      "author": "xaostech-security[bot]",
+      "email": "257152626+xaostech-security[bot]@users.noreply.github.com",
+      "date": "2026-12-13T15:09:33Z",
+      "timestamp": 1797174573,
+      "subject": "fix(security): resolve CodeQL alert #22",
+      "refs": "origin/fix/security-autofix-20261213-150917",
+      "position": {
+        "x": -480,
+        "y": 1820,
+        "lane": -9,
+        "radius": 6,
+        "depth": 27,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "1596ddb2e123949eb7edea82f31ee0d5b8e6daf4",
+      "short": "1596ddb",
+      "parents": "3fc1f599f2db4348c2d28c98e615e6aa25662361",
+      "author": "xaostech-security[bot]",
+      "email": "257152626+xaostech-security[bot]@users.noreply.github.com",
+      "date": "2026-12-13T15:09:33Z",
+      "timestamp": 1797174573,
+      "subject": "fix(security): resolve CodeQL alert #22",
+      "refs": "",
+      "position": {
+        "x": 1800,
+        "y": 1900,
+        "lane": 10,
+        "radius": 9,
+        "depth": 28,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "d4956e001ba10a7047988efc7aadad2599a725cf",
+      "short": "d4956e0",
+      "parents": "95b43744e72858d5289c9e84129021cee4cad7db",
+      "author": "xaostech-security[bot]",
+      "email": "257152626+xaostech-security[bot]@users.noreply.github.com",
+      "date": "2026-12-13T15:09:33Z",
+      "timestamp": 1797174573,
+      "subject": "fix(security): resolve CodeQL alert #22",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 1980,
+        "lane": 0,
+        "radius": 6,
+        "depth": 29,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3fc1f599f2db4348c2d28c98e615e6aa25662361",
+      "short": "3fc1f59",
+      "parents": "54dd0f5a9c73cf8e6eaefff9d14a9f7cf37e6c0b",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-11T21:01:31+01:00",
+      "timestamp": 1797019291,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": -600,
+        "y": 2020,
+        "lane": -10,
+        "radius": 9,
+        "depth": 30,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "95b43744e72858d5289c9e84129021cee4cad7db",
+      "short": "95b4374",
+      "parents": "61a8711ebbfd23503380e2aff70eca83aa8ee3c7",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-11T21:01:31+01:00",
+      "timestamp": 1797019291,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2100,
+        "lane": 0,
+        "radius": 6,
+        "depth": 31,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "4291555f34b477ae948724c1a7aa0a5e398de983",
+      "short": "4291555",
+      "parents": "e1341b7e29ac351d4f326bfe77e4417c7db97b5d",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-10T19:39:13Z",
+      "timestamp": 1796931553,
+      "subject": "fix(security): apply ShellCheck, shfmt and CodeQL remediation",
+      "refs": "origin/fix/auto-remediate-20261210-193913",
+      "position": {
+        "x": 1920,
+        "y": 2140,
+        "lane": 11,
+        "radius": 6,
+        "depth": 32,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "54dd0f5a9c73cf8e6eaefff9d14a9f7cf37e6c0b",
+      "short": "54dd0f5",
+      "parents": "e1341b7e29ac351d4f326bfe77e4417c7db97b5d",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-10T19:39:13Z",
+      "timestamp": 1796931553,
+      "subject": "fix(security): apply ShellCheck, shfmt and CodeQL remediation",
+      "refs": "",
+      "position": {
+        "x": -720,
+        "y": 2220,
+        "lane": -11,
+        "radius": 6,
+        "depth": 33,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "61a8711ebbfd23503380e2aff70eca83aa8ee3c7",
+      "short": "61a8711",
+      "parents": "e1341b7e29ac351d4f326bfe77e4417c7db97b5d",
+      "author": "xaos-bot",
+      "email": "262248812+xaos-bot@users.noreply.github.com",
+      "date": "2026-12-10T19:39:13Z",
+      "timestamp": 1796931553,
+      "subject": "fix(security): apply ShellCheck, shfmt and CodeQL remediation",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2300,
+        "lane": 0,
+        "radius": 6,
+        "depth": 34,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "e1341b7e29ac351d4f326bfe77e4417c7db97b5d",
+      "short": "e1341b7",
+      "parents": "5e3928c821bdfc27f5435e7927f64a9a9e31e4bf",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-10T11:58:36+01:00",
+      "timestamp": 1796900316,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2340,
+        "lane": 0,
+        "radius": 9,
+        "depth": 35,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "5e3928c821bdfc27f5435e7927f64a9a9e31e4bf",
+      "short": "5e3928c",
+      "parents": "1436ed2a5014ba417d88bb6b1212a8eb1cc5ce3f",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-10T10:28:53Z",
+      "timestamp": 1796898533,
+      "subject": "chore(submodules): pin completed bridge and tools updates",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2380,
+        "lane": 0,
+        "radius": 6,
+        "depth": 36,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "1436ed2a5014ba417d88bb6b1212a8eb1cc5ce3f",
+      "short": "1436ed2",
+      "parents": "14d75b1c7ba2ffe2bbb595046e6351def092f7bd",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-10T10:28:53Z",
+      "timestamp": 1796898533,
+      "subject": "feat(tools): add shared FOSS catalogue",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2420,
+        "lane": 0,
+        "radius": 6,
+        "depth": 37,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "14d75b1c7ba2ffe2bbb595046e6351def092f7bd",
+      "short": "14d75b1",
+      "parents": "f30fd135491bc4c2bc186a482f5f4c9d4faed8db",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-10T10:28:53Z",
+      "timestamp": 1796898533,
+      "subject": "feat(bubble): route progress and inbox through account bridge",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2460,
+        "lane": 0,
+        "radius": 6,
+        "depth": 38,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "f30fd135491bc4c2bc186a482f5f4c9d4faed8db",
+      "short": "f30fd13",
+      "parents": "c05b49cf4be12bcc015c2c51f2bd55e502fa4ec3",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-10T10:01:43Z",
+      "timestamp": 1796896903,
+      "subject": "chore: pin submodules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2500,
+        "lane": 0,
+        "radius": 6,
+        "depth": 39,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c05b49cf4be12bcc015c2c51f2bd55e502fa4ec3",
+      "short": "c05b49c",
+      "parents": "c7ab9729a03f075188fa6c475b724c7b534d85d2",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-08T19:18:01+01:00",
+      "timestamp": 1796753881,
+      "subject": "chore(dc-init): load workflows,actions,docs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2540,
+        "lane": 0,
+        "radius": 6,
+        "depth": 40,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c7ab9729a03f075188fa6c475b724c7b534d85d2",
+      "short": "c7ab972",
+      "parents": "f2cebec0b1298a0c01ce697a1af2793e2c5fe878",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-07T12:50:53Z",
+      "timestamp": 1796647853,
+      "subject": "chore: pin/fix submodules + gitignore agent file + patch container files",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2580,
+        "lane": 0,
+        "radius": 6,
+        "depth": 41,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "f2cebec0b1298a0c01ce697a1af2793e2c5fe878",
+      "short": "f2cebec",
+      "parents": "3160e3a54e91f279480070591a4dd52262827194",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-12-07T12:34:57Z",
+      "timestamp": 1796646897,
+      "subject": "feat(api): integrate edge shield",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2620,
+        "lane": 0,
+        "radius": 6,
+        "depth": 42,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3160e3a54e91f279480070591a4dd52262827194",
+      "short": "3160e3a",
+      "parents": "c2e2de103d30dcee8d620d5179d69b4e2d452e75",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-24T00:41:53Z",
+      "timestamp": 1776991313,
+      "subject": "feat(particle-bg): light-theme inverts background + canvas via double-invert",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2660,
+        "lane": 0,
+        "radius": 6,
+        "depth": 43,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c2e2de103d30dcee8d620d5179d69b4e2d452e75",
+      "short": "c2e2de1",
+      "parents": "ee57481f2632f970802994f00ebbbaedf265c734",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-24T00:31:16Z",
+      "timestamp": 1776990676,
+      "subject": "chore: bump account -> /api/auth/me ?debug=1 diagnostic mode",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2700,
+        "lane": 0,
+        "radius": 6,
+        "depth": 44,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "ee57481f2632f970802994f00ebbbaedf265c734",
+      "short": "ee57481",
+      "parents": "99d576f683782b34511113e400949ceeff4c0668",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-24T00:23:52Z",
+      "timestamp": 1776990232,
+      "subject": "chore: bump api -> SESSIONS_KV binding rename (was SESSION; broke all bubble auth)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2740,
+        "lane": 0,
+        "radius": 6,
+        "depth": 45,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "99d576f683782b34511113e400949ceeff4c0668",
+      "short": "99d576f",
+      "parents": "e17ba9756cc19145240131cc034d3e8c6d8da6f0",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-24T00:13:18Z",
+      "timestamp": 1776989598,
+      "subject": "feat(bubble,injectEnv): messages+progress sub-panels; drop orphan D1_AI_DB_ID",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2780,
+        "lane": 0,
+        "radius": 6,
+        "depth": 46,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "e17ba9756cc19145240131cc034d3e8c6d8da6f0",
+      "short": "e17ba97",
+      "parents": "2baae935b053912a429d03b78b819abfc0d43438",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-23T22:33:57Z",
+      "timestamp": 1776983637,
+      "subject": "chore: consolidate all worker migrations into data; drop CHAT_DB and PAYMENTS_DB bindings; bump submodules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2820,
+        "lane": 0,
+        "radius": 6,
+        "depth": 47,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "2baae935b053912a429d03b78b819abfc0d43438",
+      "short": "2baae93",
+      "parents": "713fec7c5e22c9ed40797d407681337d1a020e85",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-23T22:25:24Z",
+      "timestamp": 1776983124,
+      "subject": "chore: bump submodules + injectEnv (learning/art DB consolidation)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2860,
+        "lane": 0,
+        "radius": 6,
+        "depth": 48,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "713fec7c5e22c9ed40797d407681337d1a020e85",
+      "short": "713fec7",
+      "parents": "9fc2278f8357c042457eee38cf2d92e142fad58a",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-23T21:11:43Z",
+      "timestamp": 1776978703,
+      "subject": "chore: pin latest",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2900,
+        "lane": 0,
+        "radius": 6,
+        "depth": 49,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "9fc2278f8357c042457eee38cf2d92e142fad58a",
+      "short": "9fc2278",
+      "parents": "0b0fa3aa61144a1bd1303d5dbf8babb48626c646",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T05:48:17Z",
+      "timestamp": 1776836897,
+      "subject": "feat(api-client): server-side apiFetch helper for SSR/worker callers",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2940,
+        "lane": 0,
+        "radius": 6,
+        "depth": 50,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "0b0fa3aa61144a1bd1303d5dbf8babb48626c646",
+      "short": "0b0fa3a",
+      "parents": "ea95bd11573816210dce4cde7aad66ce9e4d80e2",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T04:09:46Z",
+      "timestamp": 1776830986,
+      "subject": "docs(buildConfig): require CLOUDFLARE_ENV=production for Astro 6 (env.production.* bindings only merge when set at build time)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 2980,
+        "lane": 0,
+        "radius": 6,
+        "depth": 51,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "ea95bd11573816210dce4cde7aad66ce9e4d80e2",
+      "short": "ea95bd1",
+      "parents": "c80c42aa5e14ee6acdd3c7da0f3a9c95a331f254",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T03:12:59Z",
+      "timestamp": 1776827579,
+      "subject": "fix(wrangler): bump account - SESSIONS_KV + DB ids wired",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3020,
+        "lane": 0,
+        "radius": 6,
+        "depth": 52,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c80c42aa5e14ee6acdd3c7da0f3a9c95a331f254",
+      "short": "c80c42a",
+      "parents": "a0b48a320b1654b3d39d7d07c37b96b929ad96bd",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T02:31:30Z",
+      "timestamp": 1776825090,
+      "subject": "fix(middleware): bump all astro subrepos to use applySecurityHeaders helper",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3060,
+        "lane": 0,
+        "radius": 6,
+        "depth": 53,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a0b48a320b1654b3d39d7d07c37b96b929ad96bd",
+      "short": "a0b48a3",
+      "parents": "5d350182f6da0109800080bdfcb349b785a2e9e0",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T02:06:31Z",
+      "timestamp": 1776823591,
+      "subject": "fix(auth): bump account - thin oauth proxies + ARCHITECTURE clarification",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3100,
+        "lane": 0,
+        "radius": 6,
+        "depth": 54,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "5d350182f6da0109800080bdfcb349b785a2e9e0",
+      "short": "5d35018",
+      "parents": "76660f155c27d2cf251883be358a2952da8b790e",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:51:01Z",
+      "timestamp": 1776822661,
+      "subject": "docs(architecture): note OAuth migration to account; correct callback URL",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3140,
+        "lane": 0,
+        "radius": 6,
+        "depth": 55,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "76660f155c27d2cf251883be358a2952da8b790e",
+      "short": "76660f1",
+      "parents": "6ec44f91a22a183ab2c52fbd1789abb25e3011c7",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:49:17Z",
+      "timestamp": 1776822557,
+      "subject": "feat(auth): bump account - GitHub OAuth handler ported in",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3180,
+        "lane": 0,
+        "radius": 6,
+        "depth": 56,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6ec44f91a22a183ab2c52fbd1789abb25e3011c7",
+      "short": "6ec44f9",
+      "parents": "79e3d9b77a65e4ed40c2e869bcc8d6ad23db5e5b",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:45:58Z",
+      "timestamp": 1776822358,
+      "subject": "fix(500): bump blog+music submodules to migrate locals.runtime.env",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3220,
+        "lane": 0,
+        "radius": 6,
+        "depth": 57,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "79e3d9b77a65e4ed40c2e869bcc8d6ad23db5e5b",
+      "short": "79e3d9b",
+      "parents": "81ae331243dec1ba05fc96312f045d21ede50c38",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:40:17Z",
+      "timestamp": 1776822017,
+      "subject": "csp: bump submodules - revert Astro security.csp, single-source CSP from middleware",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3260,
+        "lane": 0,
+        "radius": 6,
+        "depth": 58,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "81ae331243dec1ba05fc96312f045d21ede50c38",
+      "short": "81ae331",
+      "parents": "b3bcfc231c8a6a82c1d56387b6e72bb97f8ae48d",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:39:52Z",
+      "timestamp": 1776821992,
+      "subject": "security.ts: revert to middleware-emitted CSP; drop skipCsp",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3300,
+        "lane": 0,
+        "radius": 6,
+        "depth": 59,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "b3bcfc231c8a6a82c1d56387b6e72bb97f8ae48d",
+      "short": "b3bcfc2",
+      "parents": "6caa7d059a91b6a951cfdb62e6fb6eb422673a41",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:06:29Z",
+      "timestamp": 1776819989,
+      "subject": "csp+telemetry: bump submodules; document Astro security.csp adoption",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3340,
+        "lane": 0,
+        "radius": 6,
+        "depth": 60,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6caa7d059a91b6a951cfdb62e6fb6eb422673a41",
+      "short": "6caa7d0",
+      "parents": "093103b264f102758a8754238084ed2f9579e505",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-22T01:01:21Z",
+      "timestamp": 1776819681,
+      "subject": "shared: disable Astro telemetry in builds; CSP now opt-out via skipCsp; drop ambient-light-sensor",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3380,
+        "lane": 0,
+        "radius": 6,
+        "depth": 61,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "093103b264f102758a8754238084ed2f9579e505",
+      "short": "093103b",
+      "parents": "7de2cc005261eceb1c4f1d1eb4d3e220112b77e7",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T23:18:58Z",
+      "timestamp": 1776640738,
+      "subject": "chore: bump account submodule (Astro v6 runtime.env migration)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3420,
+        "lane": 0,
+        "radius": 6,
+        "depth": 62,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "7de2cc005261eceb1c4f1d1eb4d3e220112b77e7",
+      "short": "7de2cc0",
+      "parents": "c5351d2b2e71409f8778277ce296fcb2486fd93c",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T21:47:16Z",
+      "timestamp": 1776635236,
+      "subject": "fix(shared): use 'cloudflare:workers' env import (Astro v6 removed runtime.env)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3460,
+        "lane": 0,
+        "radius": 6,
+        "depth": 63,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c5351d2b2e71409f8778277ce296fcb2486fd93c",
+      "short": "c5351d2",
+      "parents": "05c944495ee5aa70d52656ff0232843fd5c598cb",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T19:30:23Z",
+      "timestamp": 1776627023,
+      "subject": "chore: bump account submodule (gitignore build artifacts)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3500,
+        "lane": 0,
+        "radius": 6,
+        "depth": 64,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "05c944495ee5aa70d52656ff0232843fd5c598cb",
+      "short": "05c9444",
+      "parents": "8f40c052c5903faedf478721855a02f70063aadf",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T19:27:52Z",
+      "timestamp": 1776626872,
+      "subject": "chore(ci): remove deploy-and-log workflow",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3540,
+        "lane": 0,
+        "radius": 6,
+        "depth": 65,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8f40c052c5903faedf478721855a02f70063aadf",
+      "short": "8f40c05",
+      "parents": "ac6ed54d9934269728adf45b89da149f89aa84a0",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T19:23:57Z",
+      "timestamp": 1776626637,
+      "subject": "fix(ssr): add disable_nodejs_process_v2 to fix [object Object] body",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3580,
+        "lane": 0,
+        "radius": 6,
+        "depth": 66,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "ac6ed54d9934269728adf45b89da149f89aa84a0",
+      "short": "ac6ed54",
+      "parents": "8342410b5288655b992b34392884f02623c793e8",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T17:47:10Z",
+      "timestamp": 1776620830,
+      "subject": "chore(submodules): bump SSR workers (correct main path to dist/server/entry.mjs)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3620,
+        "lane": 0,
+        "radius": 6,
+        "depth": 67,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8342410b5288655b992b34392884f02623c793e8",
+      "short": "8342410",
+      "parents": "bcfea51c39d74070177124d24d0803212f34cad2",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T17:39:49Z",
+      "timestamp": 1776620389,
+      "subject": "chore(submodules): bump SSR workers (drop top-level main; vite plugin fix)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3660,
+        "lane": 0,
+        "radius": 6,
+        "depth": 68,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "bcfea51c39d74070177124d24d0803212f34cad2",
+      "short": "bcfea51",
+      "parents": "6c07da6970b849ae4dc63983add77c7d13571c7a",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-19T17:13:10Z",
+      "timestamp": 1776618790,
+      "subject": "chore(submodules): bump SSR workers (wrangler main fix) + lingua (translation guards)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3700,
+        "lane": 0,
+        "radius": 6,
+        "depth": 69,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6c07da6970b849ae4dc63983add77c7d13571c7a",
+      "short": "6c07da6",
+      "parents": "c5607ce871d35c0457c32a665e43b27bc92cb356",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-02T01:16:33Z",
+      "timestamp": 1775092593,
+      "subject": "chore: update account+blog submodule refs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3740,
+        "lane": 0,
+        "radius": 6,
+        "depth": 70,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c5607ce871d35c0457c32a665e43b27bc92cb356",
+      "short": "c5607ce",
+      "parents": "3c13326e94a17cf4483c643be0307a5cfca3bfbb",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-02T01:00:14Z",
+      "timestamp": 1775091614,
+      "subject": "fix(ci): add submodules:recursive to checkout; update account+blog refs",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3780,
+        "lane": 0,
+        "radius": 6,
+        "depth": 71,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3c13326e94a17cf4483c643be0307a5cfca3bfbb",
+      "short": "3c13326",
+      "parents": "868a7bdeaf540c4acadbbb1c99d332e3ed996603",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-02T00:30:52Z",
+      "timestamp": 1775089852,
+      "subject": "chore: reverse .devcontainer ignore logic + add wrangler package",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3820,
+        "lane": 0,
+        "radius": 6,
+        "depth": 72,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "868a7bdeaf540c4acadbbb1c99d332e3ed996603",
+      "short": "868a7bd",
+      "parents": "5f27aea3a413a9fa192a15dea4a858db40434c60",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T22:26:43Z",
+      "timestamp": 1775082403,
+      "subject": "chore: gitignore wrangler",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3860,
+        "lane": 0,
+        "radius": 6,
+        "depth": 73,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "5f27aea3a413a9fa192a15dea4a858db40434c60",
+      "short": "5f27aea",
+      "parents": "09756a30babf3fa41b206cbb814031dbe5bdbb62",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T20:22:13Z",
+      "timestamp": 1775074933,
+      "subject": "fix: remove applySecurityHeaders from all Astro middleware (caused runtime 500)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3900,
+        "lane": 0,
+        "radius": 6,
+        "depth": 74,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "09756a30babf3fa41b206cbb814031dbe5bdbb62",
+      "short": "09756a3",
+      "parents": "9eaabcb296ec7f1241064a184ea63947a0228a9c",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T19:51:10Z",
+      "timestamp": 1775073070,
+      "subject": "fix: update submodule refs (revert static output)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3940,
+        "lane": 0,
+        "radius": 6,
+        "depth": 75,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "9eaabcb296ec7f1241064a184ea63947a0228a9c",
+      "short": "9eaabcb",
+      "parents": "8266e3c85743a12581e02d5ba22de1cdf6b72342",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T19:22:29Z",
+      "timestamp": 1775071349,
+      "subject": "fix: prerender=false for shared dynamic routes + safer security headers + submodule fixes",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 3980,
+        "lane": 0,
+        "radius": 6,
+        "depth": 76,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8266e3c85743a12581e02d5ba22de1cdf6b72342",
+      "short": "8266e3c",
+      "parents": "d3e03c60820d31f4b558c75f156b53b6ff8d321f",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T18:53:28Z",
+      "timestamp": 1775069608,
+      "subject": "fix: remove wrangler main field for @astrojs/cloudflare@13 + CORS origin fix",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4020,
+        "lane": 0,
+        "radius": 6,
+        "depth": 77,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "d3e03c60820d31f4b558c75f156b53b6ff8d321f",
+      "short": "d3e03c6",
+      "parents": "ce3bbf470a2441f4bc59fbba15caf315936dfea2",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-04-01T18:08:42Z",
+      "timestamp": 1775066922,
+      "subject": "fix: bubble auth detection + add bubble to all sites + portfolio rebuild",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4060,
+        "lane": 0,
+        "radius": 6,
+        "depth": 78,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "ce3bbf470a2441f4bc59fbba15caf315936dfea2",
+      "short": "ce3bbf4",
+      "parents": "6e0883789980e5dbdb63e979e2aa2410b2be5391",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-31T20:48:54Z",
+      "timestamp": 1774990134,
+      "subject": "feat: add music.xaostech.io submodule",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4100,
+        "lane": 0,
+        "radius": 6,
+        "depth": 79,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6e0883789980e5dbdb63e979e2aa2410b2be5391",
+      "short": "6e08837",
+      "parents": "7e886cab0494edcef254a802833dbe6add0d20d9",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-31T20:41:05Z",
+      "timestamp": 1774989665,
+      "subject": "chore: update submodule refs (audit fixes, security headers, migrations)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4140,
+        "lane": 0,
+        "radius": 6,
+        "depth": 80,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "7e886cab0494edcef254a802833dbe6add0d20d9",
+      "short": "7e886ca",
+      "parents": "24e21281b346fe3adab4aa042c01ac76d7b77727",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-31T20:40:54Z",
+      "timestamp": 1774989654,
+      "subject": "feat: graceful degradation + shared CSP type + root scripts update",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4180,
+        "lane": 0,
+        "radius": 6,
+        "depth": 81,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "24e21281b346fe3adab4aa042c01ac76d7b77727",
+      "short": "24e2128",
+      "parents": "52b1c2f821e3e965b1469998c44ecd6b41321bdd",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-23T22:14:36Z",
+      "timestamp": 1774304076,
+      "subject": "chore: dc-init + pin modules + vsGen",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4220,
+        "lane": 0,
+        "radius": 6,
+        "depth": 82,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "52b1c2f821e3e965b1469998c44ecd6b41321bdd",
+      "short": "52b1c2f",
+      "parents": "efb6ff4661f4dc06399ea3f835c3462942374421",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-06T01:19:14Z",
+      "timestamp": 1772759954,
+      "subject": "chore: unveil .devcontainer and .vscode",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4260,
+        "lane": 0,
+        "radius": 6,
+        "depth": 83,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "efb6ff4661f4dc06399ea3f835c3462942374421",
+      "short": "efb6ff4",
+      "parents": "dd4a6b5f93eaed9d08b2cf6ce74f93b329164ed5",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-03-05T19:40:07Z",
+      "timestamp": 1772739607,
+      "subject": "chore: gitignore",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4300,
+        "lane": 0,
+        "radius": 6,
+        "depth": 84,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "dd4a6b5f93eaed9d08b2cf6ce74f93b329164ed5",
+      "short": "dd4a6b5",
+      "parents": "da72c344061a05504cac36116bbbe335e6c93776",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-28T21:52:15Z",
+      "timestamp": 1769637135,
+      "subject": "fix: remove avatar fallback to XAOSTECH logo in bubble",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4340,
+        "lane": 0,
+        "radius": 6,
+        "depth": 85,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "da72c344061a05504cac36116bbbe335e6c93776",
+      "short": "da72c34",
+      "parents": "cded9ad984ff94cb008a2696902b589b1f7c280b",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-28T21:11:26Z",
+      "timestamp": 1769634686,
+      "subject": "refactor: blog API proxy architecture fix",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4380,
+        "lane": 0,
+        "radius": 6,
+        "depth": 86,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "cded9ad984ff94cb008a2696902b589b1f7c280b",
+      "short": "cded9ad",
+      "parents": "26ecf8815eea1958fcdf152a6f20c7c9087798f0",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T02:02:54Z",
+      "timestamp": 1769479374,
+      "subject": "feat(security)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4420,
+        "lane": 0,
+        "radius": 6,
+        "depth": 87,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "26ecf8815eea1958fcdf152a6f20c7c9087798f0",
+      "short": "26ecf88",
+      "parents": "7db476240c142460835327ba3f121b6f3d72e821 895f13343cd819439b0da7ab51d5b49e5c06bfd3",
+      "author": "χαος",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T02:42:57+01:00",
+      "timestamp": 1769478177,
+      "subject": "Merge pull request #2 from XAOSTECH/alert-autofix-15",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4460,
+        "lane": 0,
+        "radius": 10,
+        "depth": 88,
+        "is_trunk": true,
+        "is_merge": true,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "895f13343cd819439b0da7ab51d5b49e5c06bfd3",
+      "short": "895f133",
+      "parents": "7db476240c142460835327ba3f121b6f3d72e821",
+      "author": "χαος",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T01:42:18Z",
+      "timestamp": 1769478138,
+      "subject": "Potential fix for code scanning alert no. 15: Incomplete multi-character sanitization",
+      "refs": "",
+      "position": {
+        "x": 2040,
+        "y": 4500,
+        "lane": 12,
+        "radius": 6,
+        "depth": 89,
+        "is_trunk": false,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "7db476240c142460835327ba3f121b6f3d72e821",
+      "short": "7db4762",
+      "parents": "2b61638173da65195a2a8957145b6dfcdf985923",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T01:38:31Z",
+      "timestamp": 1769477911,
+      "subject": "Refactor sanitiseScript to use state-machine parsing",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4580,
+        "lane": 0,
+        "radius": 9,
+        "depth": 90,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": true
+      }
+    },
+    {
+      "sha": "2b61638173da65195a2a8957145b6dfcdf985923",
+      "short": "2b61638",
+      "parents": "1e98886de592683cdc8d2eda189a34d882f4553d",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T01:36:02Z",
+      "timestamp": 1769477762,
+      "subject": "Fix CodeQL security alerts in sanitise.ts",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4620,
+        "lane": 0,
+        "radius": 6,
+        "depth": 91,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "1e98886de592683cdc8d2eda189a34d882f4553d",
+      "short": "1e98886",
+      "parents": "771bf1bcb7dadf33965ea434548083b51f561942",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-27T01:21:45Z",
+      "timestamp": 1769476905,
+      "subject": "Chat migration to Astro + .assetsignore for all Astro workers > > - chat.xaostech.io: Full Astro migration with islands > - portfolio.xaostech.io: Add .assetsignore > - xaostech.io: Add .assetsignore",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4660,
+        "lane": 0,
+        "radius": 6,
+        "depth": 92,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "771bf1bcb7dadf33965ea434548083b51f561942",
+      "short": "771bf1b",
+      "parents": "3c7848e0af10bc5e1b6f11b5f88c6702640691d8",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:59:21Z",
+      "timestamp": 1769464761,
+      "subject": "fix: Use relative path for avatar fallback in bubble.js",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4700,
+        "lane": 0,
+        "radius": 6,
+        "depth": 93,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "3c7848e0af10bc5e1b6f11b5f88c6702640691d8",
+      "short": "3c7848e",
+      "parents": "a9cdc6a4cdc9540b340a6c5d09e0aa0363aab127",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:48:43Z",
+      "timestamp": 1769464123,
+      "subject": "fix: Add redirect: manual to proxy for OAuth 302 passthrough",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4740,
+        "lane": 0,
+        "radius": 6,
+        "depth": 94,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a9cdc6a4cdc9540b340a6c5d09e0aa0363aab127",
+      "short": "a9cdc6a",
+      "parents": "8175688de42f2ad096f3bb6aa5118baf743ef9b5",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:37:37Z",
+      "timestamp": 1769463457,
+      "subject": "Revert \"fix: Add redirect: manual to pass OAuth 302s through\"",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4780,
+        "lane": 0,
+        "radius": 6,
+        "depth": 95,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8175688de42f2ad096f3bb6aa5118baf743ef9b5",
+      "short": "8175688",
+      "parents": "00f11e54979bf3fd0094b452cf273765a6880588",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:34:34Z",
+      "timestamp": 1769463274,
+      "subject": "fix: Add redirect: manual to pass OAuth 302s through",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4820,
+        "lane": 0,
+        "radius": 6,
+        "depth": 96,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "00f11e54979bf3fd0094b452cf273765a6880588",
+      "short": "00f11e5",
+      "parents": "30746a3b92b66af9f989b271b7a6fad4abd1621d",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:31:02Z",
+      "timestamp": 1769463062,
+      "subject": "revert: Restore api-proxy.ts to 7e08660 (working state)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4860,
+        "lane": 0,
+        "radius": 6,
+        "depth": 97,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "30746a3b92b66af9f989b271b7a6fad4abd1621d",
+      "short": "30746a3",
+      "parents": "e62e66f6486261aadc8fee73cb42316e2077caac",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:25:20Z",
+      "timestamp": 1769462720,
+      "subject": "revert: Restore api-proxy.ts to original working state",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4900,
+        "lane": 0,
+        "radius": 6,
+        "depth": 98,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "e62e66f6486261aadc8fee73cb42316e2077caac",
+      "short": "e62e66f",
+      "parents": "247b6bc5b06abb10de5c503640d6532317c39711",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:19:25Z",
+      "timestamp": 1769462365,
+      "subject": "fix: Preserve Set-Cookie headers on redirect responses",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4940,
+        "lane": 0,
+        "radius": 6,
+        "depth": 99,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "247b6bc5b06abb10de5c503640d6532317c39711",
+      "short": "247b6bc",
+      "parents": "7e086605503680a0b3867a83ce034cb534a1d971",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T21:15:14Z",
+      "timestamp": 1769462114,
+      "subject": "fix: Properly handle redirects in API proxy for OAuth",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 4980,
+        "lane": 0,
+        "radius": 6,
+        "depth": 100,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "7e086605503680a0b3867a83ce034cb534a1d971",
+      "short": "7e08660",
+      "parents": "6960b0abf14edd061c28d2142f0246d3a86eeff8",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T20:41:02Z",
+      "timestamp": 1769460062,
+      "subject": "fix: GitHub OAuth - hardcode canonical callback URL",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5020,
+        "lane": 0,
+        "radius": 6,
+        "depth": 101,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "6960b0abf14edd061c28d2142f0246d3a86eeff8",
+      "short": "6960b0a",
+      "parents": "49e82cb5d0660be214d63b774075a67fceab8d7e",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T20:36:28Z",
+      "timestamp": 1769459788,
+      "subject": "fix: GitHub OAuth URL corrections",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5060,
+        "lane": 0,
+        "radius": 6,
+        "depth": 102,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "49e82cb5d0660be214d63b774075a67fceab8d7e",
+      "short": "49e82cb",
+      "parents": "a386c93f10c40d6730862f45ee59542e6cae7769",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T18:38:04Z",
+      "timestamp": 1769452684,
+      "subject": "feat(shared): Add theme system, marble shader, fix bubble import path",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5100,
+        "lane": 0,
+        "radius": 6,
+        "depth": 103,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "a386c93f10c40d6730862f45ee59542e6cae7769",
+      "short": "a386c93",
+      "parents": "310283a6f0a3c4721c29133b530164deb48a0955",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-26T18:12:04Z",
+      "timestamp": 1769451124,
+      "subject": "feat(shared): Add floating user bubble",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5140,
+        "lane": 0,
+        "radius": 6,
+        "depth": 104,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "310283a6f0a3c4721c29133b530164deb48a0955",
+      "short": "310283a",
+      "parents": "c004f718eafbb07a9838f271c74f8bf7bb0205f2",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T20:38:40Z",
+      "timestamp": 1769373520,
+      "subject": "chore: add D1_CHAT_DB_ID to injectEnv.sh",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5180,
+        "lane": 0,
+        "radius": 6,
+        "depth": 105,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c004f718eafbb07a9838f271c74f8bf7bb0205f2",
+      "short": "c004f71",
+      "parents": "f1448d5ef4efdfb264defcc685340370c0b93bdb",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T18:58:48Z",
+      "timestamp": 1769367528,
+      "subject": "chore: update account and blog submodules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5220,
+        "lane": 0,
+        "radius": 6,
+        "depth": 106,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "f1448d5ef4efdfb264defcc685340370c0b93bdb",
+      "short": "f1448d5",
+      "parents": "2fe94ecad4ead734d2ad18925ab9b8a41f860f3f",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T18:13:26Z",
+      "timestamp": 1769364806,
+      "subject": "fix: use redirect:'manual' in API proxy for OAuth flows",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5260,
+        "lane": 0,
+        "radius": 6,
+        "depth": 107,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "2fe94ecad4ead734d2ad18925ab9b8a41f860f3f",
+      "short": "2fe94ec",
+      "parents": "739306cdf68e05467925326944334d0f19320333",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T18:05:47Z",
+      "timestamp": 1769364347,
+      "subject": "fix: forward X-Forwarded-Host/Proto headers in API proxy",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5300,
+        "lane": 0,
+        "radius": 6,
+        "depth": 108,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "739306cdf68e05467925326944334d0f19320333",
+      "short": "739306c",
+      "parents": "46a2560bbbcf7a644e46c6741d364e6eead20f81",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T18:03:27Z",
+      "timestamp": 1769364207,
+      "subject": "fix: add AI/Security worker vars to injectEnv.sh",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5340,
+        "lane": 0,
+        "radius": 6,
+        "depth": 109,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "46a2560bbbcf7a644e46c6741d364e6eead20f81",
+      "short": "46a2560",
+      "parents": "9586618f2ec75eeaa83fa2dcad876a20d8e328ea",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T16:53:42Z",
+      "timestamp": 1769360022,
+      "subject": "feat: add security.xaostech.io worker + update all deps",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5380,
+        "lane": 0,
+        "radius": 6,
+        "depth": 110,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "9586618f2ec75eeaa83fa2dcad876a20d8e328ea",
+      "short": "9586618",
+      "parents": "bd18f1733b600d36f60e00aa0155694b0f8b809e",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-25T16:28:35Z",
+      "timestamp": 1769358515,
+      "subject": "feat: add ai.xaostech.io worker and update submodules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5420,
+        "lane": 0,
+        "radius": 6,
+        "depth": 111,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "bd18f1733b600d36f60e00aa0155694b0f8b809e",
+      "short": "bd18f17",
+      "parents": "065c2422aa7fd44c0876e4b325dc9f0ff23a48dc",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T23:54:46Z",
+      "timestamp": 1769212486,
+      "subject": "chore: update account and api submodules (API key system)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5460,
+        "lane": 0,
+        "radius": 6,
+        "depth": 112,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "065c2422aa7fd44c0876e4b325dc9f0ff23a48dc",
+      "short": "065c242",
+      "parents": "bb52b3f17c6c30c1864af7de9d78056640c571ca",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T21:10:29Z",
+      "timestamp": 1769202629,
+      "subject": "chore: update submodules (sanitise library)",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5500,
+        "lane": 0,
+        "radius": 6,
+        "depth": 113,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "bb52b3f17c6c30c1864af7de9d78056640c571ca",
+      "short": "bb52b3f",
+      "parents": "8b03187dc8806fa1d9cec64b68ccb79f5200913c",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T21:09:45Z",
+      "timestamp": 1769202585,
+      "subject": "feat(shared): add comprehensive sanitisation library",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5540,
+        "lane": 0,
+        "radius": 6,
+        "depth": 114,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "8b03187dc8806fa1d9cec64b68ccb79f5200913c",
+      "short": "8b03187",
+      "parents": "ba590be5a2d1ae0438a8729497e027d31c6aec82",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T17:04:32Z",
+      "timestamp": 1769187872,
+      "subject": "chore: update edu and lingua submodule pointers",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5580,
+        "lane": 0,
+        "radius": 6,
+        "depth": 115,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "ba590be5a2d1ae0438a8729497e027d31c6aec82",
+      "short": "ba590be",
+      "parents": "62470facc9e3318cbb3c0ffa5bfc8ad44b9b3dca",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T17:04:07Z",
+      "timestamp": 1769187847,
+      "subject": "fix(shared): add font-src to CSP for Google Fonts",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5620,
+        "lane": 0,
+        "radius": 6,
+        "depth": 116,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "62470facc9e3318cbb3c0ffa5bfc8ad44b9b3dca",
+      "short": "62470fa",
+      "parents": "bbfee278b878f979ce6563f36bad40556c84706d",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-23T11:38:56Z",
+      "timestamp": 1769168336,
+      "subject": "feat(shared): add edu namespaces to injectEnv + expose create-cf-resources script + adapt git-ignore/modules",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5660,
+        "lane": 0,
+        "radius": 6,
+        "depth": 117,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "bbfee278b878f979ce6563f36bad40556c84706d",
+      "short": "bbfee27",
+      "parents": "b207c06e437f3c919a020f4bfb38ec398c5ad43a",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-11T20:45:23+01:00",
+      "timestamp": 1768160723,
+      "subject": "Seventh Heave",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5700,
+        "lane": 0,
+        "radius": 6,
+        "depth": 118,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "b207c06e437f3c919a020f4bfb38ec398c5ad43a",
+      "short": "b207c06",
+      "parents": "dc8842c538bc8d5d7751d2664157716f825e5d20",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-11T19:50:31+01:00",
+      "timestamp": 1768157431,
+      "subject": "Seventh Heave",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5740,
+        "lane": 0,
+        "radius": 6,
+        "depth": 119,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "dc8842c538bc8d5d7751d2664157716f825e5d20",
+      "short": "dc8842c",
+      "parents": "93b4068e01d25db9e49f5441d50b9eea26f32385",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-11T19:19:08+01:00",
+      "timestamp": 1768155548,
+      "subject": "Seventh Heave",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5780,
+        "lane": 0,
+        "radius": 6,
+        "depth": 120,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "93b4068e01d25db9e49f5441d50b9eea26f32385",
+      "short": "93b4068",
+      "parents": "c847e75badde0960ad2750367139d3c1eaed08dd",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-09T16:15:02+01:00",
+      "timestamp": 1767971702,
+      "subject": "Sixth Serve",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5820,
+        "lane": 0,
+        "radius": 6,
+        "depth": 121,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "c847e75badde0960ad2750367139d3c1eaed08dd",
+      "short": "c847e75",
+      "parents": "64141da329485b47f8da9aded15b3bb74db198af",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-07T17:06:41+01:00",
+      "timestamp": 1767802001,
+      "subject": "Fifth Fail",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5860,
+        "lane": 0,
+        "radius": 6,
+        "depth": 122,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "64141da329485b47f8da9aded15b3bb74db198af",
+      "short": "64141da",
+      "parents": "d1b1ebfa307895fa63e6dbc95dcc294878c01267",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-07T01:32:38+01:00",
+      "timestamp": 1767745958,
+      "subject": "Fourth Advance",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5900,
+        "lane": 0,
+        "radius": 6,
+        "depth": 123,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "d1b1ebfa307895fa63e6dbc95dcc294878c01267",
+      "short": "d1b1ebf",
+      "parents": "2b6954613a3992dd1d07813bd05a66e1730eacdf",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-02T19:17:22+01:00",
+      "timestamp": 1767377842,
+      "subject": "Third Wave: R2 image integration, animated menu with particle effects, and worker navigation links",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5940,
+        "lane": 0,
+        "radius": 6,
+        "depth": 124,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "2b6954613a3992dd1d07813bd05a66e1730eacdf",
+      "short": "2b69546",
+      "parents": "d1cda2977f50b7e5f39b6fdfc3ec9a8b7a61fc21",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2026-01-01T16:19:16+01:00",
+      "timestamp": 1767280756,
+      "subject": "Second Push",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 5980,
+        "lane": 0,
+        "radius": 6,
+        "depth": 125,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    },
+    {
+      "sha": "d1cda2977f50b7e5f39b6fdfc3ec9a8b7a61fc21",
+      "short": "d1cda29",
+      "parents": "",
+      "author": "xaoscience",
+      "email": "69734795+xaoscience@users.noreply.github.com",
+      "date": "2025-12-31T23:59:01Z",
+      "timestamp": 1767225541,
+      "subject": "Initial commit",
+      "refs": "",
+      "position": {
+        "x": 600,
+        "y": 6020,
+        "lane": 0,
+        "radius": 6,
+        "depth": 126,
+        "is_trunk": true,
+        "is_merge": false,
+        "is_fork": false
+      }
+    }
+  ],
+  "branches": [
+    {
+      "name": "01fd1af10d3fe12b09934d9273d6048cd9e27f3d chore: convert American spellings to British English",
+      "sha": "*",
+      "current": false,
+      "merged": false
+    }
+  ],
+  "tags": [
+    {
+      "name": "backup/main-pre-sign-20261216T093203Z",
+      "sha": "b6482817314f4adc26da0423602ba0bcd8e51642"
+    }
+  ]
+}
+;
+
+        const canvas = document.getElementById('treeCanvas');
+        const ctx = canvas.getContext('2d');
+        const tooltip = document.getElementById('tooltip');
+        const viewport = document.getElementById('viewport');
+        const statsEl = document.getElementById('stats');
+
+        let animationEnabled = true;
+        let windEnabled = true;
+        let frame = 0;
+        let hoveredCommit = null;
+        let selectedCommit = null;
+
+        // Build lookup maps
+        const commitBySha = {};
+        gitData.commits.forEach(c => { commitBySha[c.sha] = c; });
+
+        // Build tag lookup
+        const tagsBySha = {};
+        (gitData.tags || []).forEach(t => {
+            if (!tagsBySha[t.sha]) tagsBySha[t.sha] = [];
+            tagsBySha[t.sha].push(t.name);
+        });
+
+        // Build branch lookup
+        const branchBySha = {};
+        (gitData.branches || []).forEach(b => {
+            if (!branchBySha[b.sha]) branchBySha[b.sha] = [];
+            branchBySha[b.sha].push(b.name);
+        });
+
+        // Stats
+        const mergeCount = gitData.commits.filter(c => c.position && c.position.is_merge).length;
+        const forkCount = gitData.commits.filter(c => c.position && c.position.is_fork).length;
+        statsEl.textContent = `${gitData.commits.length} commits · ${mergeCount} merges · ${forkCount} forks · ${(gitData.tags || []).length} tags`;
+
+        // Branch colours (consistent per lane)
+        const LANE_COLOURS = [
+            '#4ade80', '#60a5fa', '#f472b6', '#fb923c', '#a78bfa',
+            '#34d399', '#fbbf24', '#f87171', '#38bdf8', '#c084fc',
+            '#2dd4bf', '#e879f9', '#facc15', '#818cf8', '#fb7185'
+        ];
+        function laneColour(lane) {
+            if (lane === 0) return '#4ade80'; // trunk green
+            const idx = ((Math.abs(lane) - 1) % (LANE_COLOURS.length - 1)) + 1;
+            return LANE_COLOURS[idx];
+        }
+
+        // Get ancestry chain for highlighting
+        function getAncestry(commit) {
+            const shas = new Set();
+            const queue = [commit.sha];
+            let limit = 500;
+            while (queue.length > 0 && limit-- > 0) {
+                const sha = queue.shift();
+                if (shas.has(sha)) continue;
+                shas.add(sha);
+                const c = commitBySha[sha];
+                if (c && c.parents) {
+                    c.parents.split(' ').filter(Boolean).forEach(p => queue.push(p));
+                }
+            }
+            return shas;
+        }
+
+        let ancestryHighlight = null;
+
+        // Wind intensity multiplier (0-5, default 1.0)
+        let windIntensity = 1.0;
+
+        function updateWindIntensity(val) {
+            windIntensity = val / 100;
+            document.getElementById('windVal').textContent = val + '%';
+            if (!animationEnabled) drawTree();
+        }
+
+        // Wind simulation — intensified base amplitudes
+        function windOffset(x, y, t) {
+            if (!windEnabled) return 0;
+            const s = windIntensity;
+            const w1 = Math.sin(t * 0.02 + x * 0.008 + y * 0.003) * 6 * s;
+            const w2 = Math.sin(t * 0.035 + x * 0.012 - y * 0.005) * 3 * s;
+            const w3 = Math.cos(t * 0.015 + y * 0.007) * 4 * s;
+            return w1 + w2 + w3;
+        }
+
+        function drawTree() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Dark background with subtle gradient
+            const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bg.addColorStop(0, '#0a0a1a');
+            bg.addColorStop(0.5, '#0d0d20');
+            bg.addColorStop(1, '#080818');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Subtle grid
+            ctx.strokeStyle = 'rgba(60, 60, 100, 0.08)';
+            ctx.lineWidth = 0.5;
+            for (let y = 0; y < canvas.height; y += 80) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+
+            // ---- Draw branch connection lines ----
+            gitData.commits.forEach(commit => {
+                if (!commit.position || !commit.parents) return;
+                const parents = commit.parents.split(' ').filter(Boolean);
+                parents.forEach(parentSha => {
+                    const parent = commitBySha[parentSha];
+                    if (!parent || !parent.position) return;
+
+                    const cx = commit.position.x + windOffset(commit.position.x, commit.position.y, frame);
+                    const cy = commit.position.y;
+                    const px = parent.position.x + windOffset(parent.position.x, parent.position.y, frame);
+                    const py = parent.position.y;
+
+                    const colour = laneColour(commit.position.lane);
+                    const isHighlighted = ancestryHighlight && ancestryHighlight.has(commit.sha) && ancestryHighlight.has(parentSha);
+
+                    ctx.strokeStyle = isHighlighted ? colour : (colour + '40');
+                    ctx.lineWidth = isHighlighted ? 2.5 : 1.5;
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy);
+
+                    if (commit.position.lane !== parent.position.lane) {
+                        // Curved branch/merge line
+                        const cpx1 = cx;
+                        const cpy1 = cy + (py - cy) * 0.4;
+                        const cpx2 = px;
+                        const cpy2 = cy + (py - cy) * 0.6;
+                        ctx.bezierCurveTo(cpx1, cpy1, cpx2, cpy2, px, py);
+                    } else {
+                        // Straight trunk line
+                        ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                });
+            });
+
+            // ---- Draw commit nodes (leaves) ----
+            gitData.commits.forEach(commit => {
+                if (!commit.position) return;
+                const pos = commit.position;
+                const isHovered = hoveredCommit === commit;
+                const isSelected = selectedCommit === commit;
+                const isInAncestry = ancestryHighlight && ancestryHighlight.has(commit.sha);
+                const hasTags = tagsBySha[commit.sha];
+                const hasBranch = branchBySha[commit.sha];
+
+                // Wind wobble on leaves
+                const wobble = windOffset(pos.x, pos.y, frame);
+                const x = pos.x + wobble;
+                const y = pos.y;
+
+                let baseRadius = pos.radius || 6;
+                if (hasTags) baseRadius = Math.max(baseRadius, 9);
+                const radius = isHovered ? baseRadius * 1.8 : (isSelected ? baseRadius * 1.5 : baseRadius);
+
+                // Choose colour
+                let fillColour;
+                if (hasTags) fillColour = '#38bdf8';
+                else if (pos.is_merge) fillColour = '#c084fc';
+                else if (pos.is_fork) fillColour = '#fb923c';
+                else fillColour = laneColour(pos.lane);
+
+                const dimmed = ancestryHighlight && !isInAncestry;
+                const alpha = dimmed ? 0.15 : 1;
+
+                // Glow for hovered/selected
+                if ((isHovered || isSelected) && !dimmed) {
+                    ctx.save();
+                    ctx.globalAlpha = 0.25;
+                    ctx.shadowColor = fillColour;
+                    ctx.shadowBlur = 20;
+                    ctx.fillStyle = fillColour;
+                    ctx.beginPath();
+                    ctx.arc(x, y, radius * 2.2, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // Leaf shape: draw a tiny leaf silhouette for non-merge commits
+                ctx.save();
+                ctx.globalAlpha = alpha;
+
+                if (!pos.is_merge && !hasTags && animationEnabled) {
+                    // Organic leaf shape
+                    const leafAngle = Math.sin(frame * 0.025 + pos.x * 0.01) * 0.3 + wobble * 0.05;
+                    ctx.save();
+                    ctx.translate(x, y);
+                    ctx.rotate(leafAngle);
+
+                    // Leaf body
+                    ctx.beginPath();
+                    ctx.moveTo(0, -radius * 1.2);
+                    ctx.bezierCurveTo(radius * 0.8, -radius * 0.4, radius * 0.8, radius * 0.6, 0, radius * 1.2);
+                    ctx.bezierCurveTo(-radius * 0.8, radius * 0.6, -radius * 0.8, -radius * 0.4, 0, -radius * 1.2);
+                    ctx.fillStyle = fillColour;
+                    ctx.fill();
+
+                    // Leaf vein
+                    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+                    ctx.lineWidth = 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -radius * 0.8);
+                    ctx.lineTo(0, radius * 0.8);
+                    ctx.stroke();
+
+                    ctx.restore();
+                } else {
+                    // Circle for merges, tags, or when animation is off
+                    const grad = ctx.createRadialGradient(x - radius * 0.3, y - radius * 0.3, 0, x, y, radius);
+                    grad.addColorStop(0, fillColour);
+                    grad.addColorStop(1, fillColour + 'aa');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(x, y, radius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // Outline
+                    ctx.strokeStyle = isHovered ? '#fbbf24' : 'rgba(255,255,255,0.15)';
+                    ctx.lineWidth = isHovered ? 2 : 1;
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+
+                // Tag/branch labels
+                if (!dimmed && (hasTags || hasBranch)) {
+                    ctx.save();
+                    ctx.globalAlpha = alpha;
+                    const labels = [];
+                    if (hasTags) hasTags.forEach(t => labels.push({ text: '🏷 ' + t, colour: '#38bdf8' }));
+                    if (hasBranch) hasBranch.forEach(b => labels.push({ text: '⎇ ' + b, colour: '#34d399' }));
+
+                    labels.forEach((lbl, li) => {
+                        const lx = x + radius + 8;
+                        const ly = y + 4 + li * 16;
+                        ctx.font = 'bold 10px system-ui, sans-serif';
+                        const metrics = ctx.measureText(lbl.text);
+                        // Label background
+                        ctx.fillStyle = 'rgba(10, 10, 30, 0.85)';
+                        ctx.beginPath();
+                        ctx.roundRect(lx - 4, ly - 11, metrics.width + 8, 15, 3);
+                        ctx.fill();
+                        ctx.fillStyle = lbl.colour;
+                        ctx.fillText(lbl.text, lx, ly);
+                    });
+                    ctx.restore();
+                }
+            });
+
+            if (animationEnabled) {
+                frame++;
+                requestAnimationFrame(drawTree);
+            }
+        }
+
+        // Handle mouse movement for tooltip — positioned close to cursor
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            // Account for scroll within viewport
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mouseX = (e.clientX - rect.left) * scaleX;
+            const mouseY = (e.clientY - rect.top) * scaleY;
+
+            let found = null;
+            let bestDist = Infinity;
+            gitData.commits.forEach(commit => {
+                if (!commit.position) return;
+                const wx = windOffset(commit.position.x, commit.position.y, frame);
+                const dx = mouseX - (commit.position.x + wx);
+                const dy = mouseY - commit.position.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const hitRadius = Math.max((commit.position.radius || 6) * 2, 12);
+                if (distance < hitRadius && distance < bestDist) {
+                    bestDist = distance;
+                    found = commit;
+                }
+            });
+
+            if (found !== hoveredCommit) {
+                hoveredCommit = found;
+                if (!animationEnabled) drawTree();
+            }
+
+            if (hoveredCommit) {
+                tooltip.querySelector('.tooltip-sha').textContent = hoveredCommit.short;
+                tooltip.querySelector('.tooltip-msg').textContent = hoveredCommit.subject;
+                tooltip.querySelector('.tooltip-author').textContent = `by ${hoveredCommit.author}`;
+                tooltip.querySelector('.tooltip-date').textContent = new Date(hoveredCommit.date).toLocaleString();
+
+                const refs = [];
+                if (tagsBySha[hoveredCommit.sha]) refs.push(...tagsBySha[hoveredCommit.sha].map(t => '🏷 ' + t));
+                if (branchBySha[hoveredCommit.sha]) refs.push(...branchBySha[hoveredCommit.sha].map(b => '⎇ ' + b));
+                tooltip.querySelector('.tooltip-refs').textContent = refs.join('  ');
+
+                // Position tooltip near cursor but keep within viewport
+                let tx = e.clientX + 16;
+                let ty = e.clientY + 16;
+                const tw = tooltip.offsetWidth || 300;
+                const th = tooltip.offsetHeight || 100;
+                if (tx + tw > window.innerWidth - 10) tx = e.clientX - tw - 16;
+                if (ty + th > window.innerHeight - 10) ty = e.clientY - th - 16;
+                if (tx < 10) tx = 10;
+                if (ty < 10) ty = 10;
+                tooltip.style.left = tx + 'px';
+                tooltip.style.top = ty + 'px';
+                tooltip.classList.add('visible');
+            } else {
+                tooltip.classList.remove('visible');
+            }
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            hoveredCommit = null;
+            tooltip.classList.remove('visible');
+            if (!animationEnabled) drawTree();
+        });
+
+        // Click to highlight ancestry; Ctrl+click or middle-click opens commit page
+        const repoUrl = (gitData.metadata && gitData.metadata.repo_url) || '';
+        canvas.addEventListener('click', (e) => {
+            if (hoveredCommit) {
+                if (e.ctrlKey || e.metaKey) {
+                    // Open commit page in new tab
+                    if (repoUrl) {
+                        window.open(repoUrl + '/commit/' + hoveredCommit.sha, '_blank', 'noopener');
+                    }
+                    return;
+                }
+                if (selectedCommit === hoveredCommit) {
+                    selectedCommit = null;
+                    ancestryHighlight = null;
+                } else {
+                    selectedCommit = hoveredCommit;
+                    ancestryHighlight = getAncestry(hoveredCommit);
+                }
+            } else {
+                selectedCommit = null;
+                ancestryHighlight = null;
+            }
+            if (!animationEnabled) drawTree();
+        });
+
+        canvas.addEventListener('auxclick', (e) => {
+            if (e.button === 1 && hoveredCommit && repoUrl) {
+                e.preventDefault();
+                window.open(repoUrl + '/commit/' + hoveredCommit.sha, '_blank', 'noopener');
+            }
+        });
+
+        function resetView() {
+            frame = 0;
+            hoveredCommit = null;
+            selectedCommit = null;
+            ancestryHighlight = null;
+            viewport.scrollTop = 0;
+            drawTree();
+        }
+
+        function toggleAnimation() {
+            animationEnabled = !animationEnabled;
+            if (animationEnabled) drawTree();
+        }
+
+        function toggleWind() {
+            windEnabled = !windEnabled;
+            if (!animationEnabled) drawTree();
+        }
+
+        // Initial draw
+        drawTree();
+    </script>
+</body>
+</html>
